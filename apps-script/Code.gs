@@ -27,9 +27,9 @@ const CONFIG = {
   RAPIDAPI_PATH: '/index/Tiktok/getUserPost',
   COUNT_PER_FETCH: 35,
 
-  // Google Sheet
-  SHEET_ID:  '1TOVmgeljzj17yxA0v4BUBXQTjX9Unhi98IB_-dtJKuQ',
-  SHEET_GID: 1792720372,
+  // Google Sheet (sheet mới bạn gửi)
+  SHEET_ID:  '1anLTmbZpDj5jNDGWI6lxu60qt1IeZq7WiC1cEMIeuJU',
+  SHEET_GID: 0,  // 0 = tab đầu tiên (mặc định)
 
   // Google Drive (folder VIDEO MARKETING)
   DRIVE_FOLDER_ID: '1lwLPUDT6sJfB32PoiaG8JeVuDiXlqhs',

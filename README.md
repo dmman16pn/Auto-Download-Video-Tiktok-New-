@@ -44,8 +44,8 @@ Mở file `apps-script/Code.gs`, kiểm tra block `CONFIG`:
 | `RAPIDAPI_HOST` | Host RapidAPI | `tiktok-video-no-watermark10.p.rapidapi.com` |
 | `RAPIDAPI_KEY` | API Key RapidAPI | đã điền |
 | `RAPIDAPI_PATH` | Endpoint list user posts | `/index/Tiktok/getUserPost` ⚠️ **xem ghi chú dưới** |
-| `SHEET_ID` | ID của Google Sheet | `1TOVmgeljzj17yxA0v4BUBXQTjX9Unhi98IB_-dtJKuQ` |
-| `SHEET_GID` | GID tab cần ghi | `1792720372` |
+| `SHEET_ID` | ID của Google Sheet | `1anLTmbZpDj5jNDGWI6lxu60qt1IeZq7WiC1cEMIeuJU` |
+| `SHEET_GID` | GID tab cần ghi (0 = tab đầu tiên) | `0` |
 | `DRIVE_FOLDER_ID` | ID folder Drive nhận video | `1lwLPUDT6sJfB32PoiaG8JeVuDiXlqhs` |
 | `WEBAPP_SECRET` | Mật khẩu để bảo vệ Web App | **⚠️ ĐỔI chuỗi này** |
 | `MAX_DOWNLOADS_PER_RUN` | Max video xử lý mỗi lần (tránh timeout 6 phút) | `8` |
