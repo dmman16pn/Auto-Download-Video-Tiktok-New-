@@ -21,17 +21,9 @@ const CONFIG = {
   // RapidAPI
   RAPIDAPI_HOST: 'tiktok-video-no-watermark10.p.rapidapi.com',
   RAPIDAPI_KEY:  '58adf8a1cfmsh6e7fd383203f5b4p120a0bjsn8d74c2c17850',
-  // Danh sách endpoint ứng viên — fetchUserVideos_() sẽ thử lần lượt tới khi 1 cái trả 200.
-  // Nếu tất cả fail, xem Execution log để biết endpoint đúng rồi add vào list này.
+  // Endpoint chính xác (đã verify từ curl bạn gửi)
   RAPIDAPI_PATHS: [
-    '/index/Tiktok/getUserPostsWhole',
-    '/index/Tiktok/getUserPostWhole',
-    '/index/Tiktok/getUserPostVideos',
-    '/index/Tiktok/getUserPosts',
-    '/index/Tiktok/getUserPost',
-    '/index/Tiktok/getUserVideo',
-    '/index/Tiktok/userPostList',
-    '/index/Tiktok/userPost',
+    '/index/Tiktok/getUserVideos',
   ],
   COUNT_PER_FETCH: 35,
 
