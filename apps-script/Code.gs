@@ -89,9 +89,16 @@ function runScrape() {
   for (let i = 0; i < limited.length; i++) {
     const v = limited[i];
     try {
-      const driveFile = downloadAndUpload_(v);
-      appendRow_(sheet, v, driveFile);
-      results.push({ video_id: v.video_id, status: 'ok', drive_id: driveFile.getId(), drive_url: driveFile.getUrl() });
+      const fileName  = buildFileName_(v);
+      const driveFile = downloadAndUpload_(v, fileName);
+      appendRow_(sheet, v, fileName);
+      results.push({
+        video_id:  v.video_id,
+        status:    'ok',
+        file_name: fileName,
+        drive_id:  driveFile.getId(),
+        drive_url: driveFile.getUrl(),
+      });
     } catch (err) {
       logError_(err, 'video ' + v.video_id);
       results.push({ video_id: v.video_id, status: 'error', error: String(err && err.message || err) });
@@ -119,18 +126,14 @@ function getSheet_() {
   return sheets[0];
 }
 
-// Cấu trúc cột mặc định (nếu sheet chưa có header)
+// Cấu trúc cột CHÍNH THỨC (khớp tab TikTok_Checkpoint)
+// A: channel_name | B: video_id | C: video_title | D: file_name | E: updated_at
 const DEFAULT_HEADERS = [
-  'video_id',     // A - khóa so sánh
-  'title',        // B - caption/desc
-  'video_url',    // C - URL TikTok gốc
-  'ngay_dang',    // D - thời gian đăng video
-  'duration',     // E - thời lượng (giây)
-  'author',       // F - username tác giả
-  'drive_file_id',// G
-  'drive_link',   // H
-  'uploaded_at',  // I - thời điểm upload lên Drive
-  'status',       // J
+  'channel_name',
+  'video_id',
+  'video_title',
+  'file_name',
+  'updated_at',
 ];
 
 function ensureHeaders_(sheet) {
@@ -169,42 +172,45 @@ function getExistingVideoIds_(sheet) {
   return set;
 }
 
-function appendRow_(sheet, video, driveFile) {
+function appendRow_(sheet, video, fileName) {
   const headers = getHeaders_(sheet);
+  const now = new Date();
   const data = {
-    video_id:      video.video_id,
-    title:         video.title,
-    video_url:     video.tiktok_url,
-    ngay_dang:     video.create_time ? new Date(Number(video.create_time) * 1000) : '',
-    duration:      video.duration || '',
-    author:        video.author || CONFIG.TIKTOK_USER,
-    drive_file_id: driveFile.getId(),
-    drive_link:    driveFile.getUrl(),
-    uploaded_at:   new Date(),
-    status:        'uploaded',
+    channel_name: String(CONFIG.TIKTOK_USER).replace(/^@/, ''),
+    video_id:     video.video_id,
+    video_title:  video.title,
+    file_name:    fileName,
+    updated_at:   now,
   };
 
   const row = headers.map(function (h) {
     if (!h) return '';
+    if (h === 'channel_name' || h.indexOf('channel') >= 0 || h.indexOf('kenh') >= 0) return data.channel_name;
     if (h === 'video_id' || h.indexOf('video_id') >= 0) return data.video_id;
-    if (h.indexOf('title') >= 0 || h.indexOf('caption') >= 0 || h.indexOf('desc') >= 0 || h.indexOf('noi_dung') >= 0) return data.title;
-    if (h.indexOf('video_url') >= 0 || h === 'url' || h.indexOf('link_tiktok') >= 0 || h.indexOf('tiktok_url') >= 0) return data.video_url;
-    if (h.indexOf('ngay') >= 0 || h.indexOf('date') >= 0 || h.indexOf('create') >= 0 || h.indexOf('posted') >= 0) return data.ngay_dang;
-    if (h.indexOf('duration') >= 0 || h.indexOf('thoi_luong') >= 0) return data.duration;
-    if (h.indexOf('author') >= 0 || h.indexOf('user') >= 0 || h.indexOf('kenh') >= 0) return data.author;
-    if (h.indexOf('drive_file_id') >= 0 || h.indexOf('file_id') >= 0) return data.drive_file_id;
-    if (h.indexOf('drive') >= 0 || h.indexOf('link_drive') >= 0) return data.drive_link;
-    if (h.indexOf('uploaded') >= 0 || h.indexOf('upload_at') >= 0) return data.uploaded_at;
-    if (h.indexOf('status') >= 0 || h.indexOf('trang_thai') >= 0) return data.status;
+    if (h === 'video_title' || h.indexOf('title') >= 0 || h.indexOf('caption') >= 0 || h.indexOf('desc') >= 0) return data.video_title;
+    if (h === 'file_name' || h.indexOf('file_name') >= 0 || h.indexOf('filename') >= 0 || h.indexOf('ten_file') >= 0) return data.file_name;
+    if (h === 'updated_at' || h.indexOf('updated') >= 0 || h.indexOf('upload') >= 0 || h.indexOf('time') >= 0) return data.updated_at;
     return '';
   });
 
-  // Nếu sheet không có đủ cột để map, fallback append theo DEFAULT_HEADERS
+  // Nếu sheet chưa có header mình map được -> fallback ghi theo DEFAULT_HEADERS
   if (row.every(function (x) { return x === '' || x == null; })) {
     sheet.appendRow(DEFAULT_HEADERS.map(function (h) { return data[h]; }));
   } else {
     sheet.appendRow(row);
   }
+}
+
+/**
+ * Format: YYYY-MM-DD_<video_title>  (không kèm extension .mp4)
+ * Dùng cho cột file_name trong Sheet và cũng là tên file trên Drive.
+ */
+function buildFileName_(video) {
+  const datePrefix = Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd');
+  const rawTitle = String(video.title || video.video_id || 'video').trim();
+  // Bỏ các ký tự không hợp lệ cho tên file Drive, giữ nguyên tiếng Việt
+  const clean = rawTitle.replace(/[\/\\?%*:|"<>\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return datePrefix + '_' + clean.slice(0, 150);
 }
 
 // ======================== TIKTOK API ========================
@@ -281,7 +287,7 @@ function normalizeVideo_(v) {
 }
 
 // ======================== DOWNLOAD + DRIVE ========================
-function downloadAndUpload_(video) {
+function downloadAndUpload_(video, fileName) {
   if (!video.hd_url) {
     throw new Error('Video ' + video.video_id + ' khong co hd_url');
   }
@@ -300,8 +306,8 @@ function downloadAndUpload_(video) {
     throw new Error('Tai video that bai HTTP ' + res.getResponseCode());
   }
 
-  const filename = sanitizeFileName_(video.author + '_' + video.video_id + '.mp4');
-  const blob = res.getBlob().setName(filename).setContentType('video/mp4');
+  const driveFileName = (fileName || (video.author + '_' + video.video_id)) + '.mp4';
+  const blob = res.getBlob().setName(driveFileName).setContentType('video/mp4');
 
   const folder = DriveApp.getFolderById(CONFIG.DRIVE_FOLDER_ID);
   const file = folder.createFile(blob);
@@ -309,10 +315,6 @@ function downloadAndUpload_(video) {
     try { file.setDescription(video.title.slice(0, 1000)); } catch (e) {}
   }
   return file;
-}
-
-function sanitizeFileName_(name) {
-  return String(name).replace(/[\/\\?%*:|"<>\r\n\t]/g, '_').slice(0, 180);
 }
 
 // ======================== UTILITIES ========================

@@ -61,13 +61,24 @@ Các ứng cử viên phổ biến:
 
 ## Cấu trúc Google Sheet
 
-Nếu tab sheet đang trống, script sẽ **tự tạo header** ở dòng 1 theo thứ tự:
+Tab sử dụng: **`TikTok_Checkpoint`** (gid `1792720372`).
 
-| A | B | C | D | E | F | G | H | I | J |
-|---|---|---|---|---|---|---|---|---|---|
-| video_id | title | video_url | ngay_dang | duration | author | drive_file_id | drive_link | uploaded_at | status |
+Cấu trúc cột (khớp sheet hiện tại):
 
-Nếu sheet đã có sẵn header, script sẽ **tự map theo tên cột** (không phân biệt hoa/thường, match theo từ khóa: `video_id`, `title/caption/desc`, `url/link`, `ngay/date/create`, `drive`, `author`, `status`...). Bạn có thể thêm/bớt cột thoải mái.
+| A | B | C | D | E |
+|---|---|---|---|---|
+| `channel_name` | `video_id` | `video_title` | `file_name` | `updated_at` |
+
+Ví dụ dòng dữ liệu:
+
+| channel_name | video_id | video_title | file_name | updated_at |
+|---|---|---|---|---|
+| khosishinsu | 7627071195330143253 | Nóng 40 độ cặp đôi cùng | 2026-04-11_Nóng 40 độ cặp đôi cùng | 2026-04-11 02:00:19 |
+
+- **`video_id`** là khóa so sánh để biết video đã có hay chưa.
+- **`file_name`** có format `YYYY-MM-DD_<video_title>` (ngày lấy theo múi giờ `Asia/Ho_Chi_Minh`, lúc script chạy).
+- Tên file video trên Drive = `file_name` + `.mp4`.
+- Nếu sheet trống, script tự tạo 5 header trên. Nếu header khác thứ tự, script vẫn map đúng theo tên.
 
 ---
 
