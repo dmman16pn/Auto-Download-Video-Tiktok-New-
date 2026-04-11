@@ -21,10 +21,18 @@ const CONFIG = {
   // RapidAPI
   RAPIDAPI_HOST: 'tiktok-video-no-watermark10.p.rapidapi.com',
   RAPIDAPI_KEY:  '58adf8a1cfmsh6e7fd383203f5b4p120a0bjsn8d74c2c17850',
-  // Endpoint lấy danh sách video của user. Nếu API trả lỗi 404, thử đổi sang:
-  //   /index/Tiktok/getUserPostVideos
-  //   /index/Tiktok/getPostUser
-  RAPIDAPI_PATH: '/index/Tiktok/getUserPost',
+  // Danh sách endpoint ứng viên — fetchUserVideos_() sẽ thử lần lượt tới khi 1 cái trả 200.
+  // Nếu tất cả fail, xem Execution log để biết endpoint đúng rồi add vào list này.
+  RAPIDAPI_PATHS: [
+    '/index/Tiktok/getUserPostsWhole',
+    '/index/Tiktok/getUserPostWhole',
+    '/index/Tiktok/getUserPostVideos',
+    '/index/Tiktok/getUserPosts',
+    '/index/Tiktok/getUserPost',
+    '/index/Tiktok/getUserVideo',
+    '/index/Tiktok/userPostList',
+    '/index/Tiktok/userPost',
+  ],
   COUNT_PER_FETCH: 35,
 
   // Google Sheet (sheet mới bạn gửi)
@@ -240,47 +248,74 @@ function fetchUserVideos_() {
     ? CONFIG.TIKTOK_USER
     : '@' + CONFIG.TIKTOK_USER;
 
-  const url = 'https://' + CONFIG.RAPIDAPI_HOST + CONFIG.RAPIDAPI_PATH +
-              '?unique_id=' + encodeURIComponent(unique) +
-              '&count=' + CONFIG.COUNT_PER_FETCH +
-              '&cursor=0';
+  const qs = '?unique_id=' + encodeURIComponent(unique) +
+             '&count=' + CONFIG.COUNT_PER_FETCH +
+             '&cursor=0';
 
-  const res = UrlFetchApp.fetch(url, {
-    method: 'get',
-    headers: {
-      'x-rapidapi-host': CONFIG.RAPIDAPI_HOST,
-      'x-rapidapi-key':  CONFIG.RAPIDAPI_KEY,
-      'Content-Type':    'application/json'
-    },
-    muteHttpExceptions: true,
-    followRedirects: true
-  });
+  const headers = {
+    'x-rapidapi-host': CONFIG.RAPIDAPI_HOST,
+    'x-rapidapi-key':  CONFIG.RAPIDAPI_KEY,
+    'Content-Type':    'application/json'
+  };
 
-  const code = res.getResponseCode();
-  const text = res.getContentText();
-  if (code !== 200) {
-    throw new Error('TikTok API HTTP ' + code + ': ' + text.slice(0, 500));
+  const attempts = [];
+  let lastError = '';
+
+  // Thử lần lượt các path trong CONFIG.RAPIDAPI_PATHS tới khi có 1 cái trả 200
+  for (let i = 0; i < CONFIG.RAPIDAPI_PATHS.length; i++) {
+    const path = CONFIG.RAPIDAPI_PATHS[i];
+    const url = 'https://' + CONFIG.RAPIDAPI_HOST + path + qs;
+
+    const res = UrlFetchApp.fetch(url, {
+      method: 'get',
+      headers: headers,
+      muteHttpExceptions: true,
+      followRedirects: true
+    });
+
+    const code = res.getResponseCode();
+    const text = res.getContentText();
+    attempts.push(path + ' -> HTTP ' + code);
+
+    if (code === 200) {
+      console.log('[TikTok API] OK endpoint: ' + path);
+
+      let json;
+      try {
+        json = JSON.parse(text);
+      } catch (e) {
+        lastError = 'Non-JSON response from ' + path + ': ' + text.slice(0, 200);
+        continue;
+      }
+
+      let list = [];
+      if (json && json.data) {
+        if (Array.isArray(json.data)) list = json.data;
+        else if (Array.isArray(json.data.videos)) list = json.data.videos;
+        else if (Array.isArray(json.data.aweme_list)) list = json.data.aweme_list;
+        else if (Array.isArray(json.data.list)) list = json.data.list;
+        else if (Array.isArray(json.data.items)) list = json.data.items;
+      } else if (Array.isArray(json)) {
+        list = json;
+      }
+
+      if (list.length > 0) {
+        return list.map(normalizeVideo_);
+      }
+      lastError = 'Empty list from ' + path + '. Raw: ' + text.slice(0, 300);
+      continue;
+    }
+
+    if (code !== 404) {
+      lastError = 'HTTP ' + code + ' from ' + path + ': ' + text.slice(0, 300);
+    }
   }
 
-  let json;
-  try {
-    json = JSON.parse(text);
-  } catch (e) {
-    throw new Error('TikTok API returned non-JSON: ' + text.slice(0, 300));
-  }
-
-  let list = [];
-  if (json && json.data) {
-    if (Array.isArray(json.data)) list = json.data;
-    else if (Array.isArray(json.data.videos)) list = json.data.videos;
-    else if (Array.isArray(json.data.aweme_list)) list = json.data.aweme_list;
-    else if (Array.isArray(json.data.list)) list = json.data.list;
-    else if (Array.isArray(json.data.items)) list = json.data.items;
-  } else if (Array.isArray(json)) {
-    list = json;
-  }
-
-  return list.map(normalizeVideo_);
+  console.log('[TikTok API] All attempts:\n' + attempts.join('\n'));
+  throw new Error(
+    'Khong tim thay endpoint hop le. Da thu:\n' + attempts.join('\n') +
+    (lastError ? '\n\nLast error: ' + lastError : '')
+  );
 }
 
 function normalizeVideo_(v) {
