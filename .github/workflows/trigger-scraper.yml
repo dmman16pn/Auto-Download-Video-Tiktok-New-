@@ -1,0 +1,64 @@
+name: Trigger TikTok Scraper
+
+on:
+  schedule:
+    # Mỗi 2 giờ, phút 00 (UTC). Cron chạy theo múi giờ UTC.
+    - cron: '0 */2 * * *'
+  workflow_dispatch:       # Cho phép bấm Run thủ công trên tab Actions
+
+permissions:
+  contents: read
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Ping Apps Script Web App
+        env:
+          APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
+          WEBAPP_TOKEN:    ${{ secrets.WEBAPP_TOKEN }}
+        run: |
+          set -e
+
+          if [ -z "$APPS_SCRIPT_URL" ]; then
+            echo "::error::Secret APPS_SCRIPT_URL is not set"
+            exit 1
+          fi
+          if [ -z "$WEBAPP_TOKEN" ]; then
+            echo "::error::Secret WEBAPP_TOKEN is not set"
+            exit 1
+          fi
+
+          # Ghép token vào query string
+          case "$APPS_SCRIPT_URL" in
+            *\?*) SEP='&' ;;
+            *)    SEP='?' ;;
+          esac
+          FULL_URL="${APPS_SCRIPT_URL}${SEP}token=${WEBAPP_TOKEN}"
+
+          echo "Calling Apps Script Web App..."
+          # -L để follow 302 (Apps Script hay redirect sang script.googleusercontent.com)
+          RESPONSE=$(curl -sS -L --max-time 540 \
+            -w "\n__HTTP_STATUS__:%{http_code}" \
+            "$FULL_URL")
+
+          BODY=$(echo "$RESPONSE" | sed -e '$d')
+          STATUS=$(echo "$RESPONSE" | tail -n1 | sed 's/__HTTP_STATUS__://')
+
+          echo "HTTP Status: $STATUS"
+          echo "Response body:"
+          echo "$BODY"
+
+          if [ "$STATUS" != "200" ]; then
+            echo "::error::Apps Script returned HTTP $STATUS"
+            exit 1
+          fi
+
+          # Kiểm tra JSON có ok:true không (Apps Script có thể trả 200 kèm ok:false)
+          if echo "$BODY" | grep -q '"ok": *false'; then
+            echo "::error::Apps Script reported ok=false"
+            exit 1
+          fi
+
+          echo "Done."
