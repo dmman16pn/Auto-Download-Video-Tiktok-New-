@@ -9,8 +9,8 @@
  * Triển khai: Deploy -> New deployment -> Type: Web app
  *   - Execute as:       Me (tài khoản của bạn)
  *   - Who has access:   Anyone
- * Copy URL Web App, lưu vào GitHub Secret `APPS_SCRIPT_URL`
- * GitHub Actions sẽ gọi URL này mỗi 2 giờ kèm query `?token=<WEBAPP_SECRET>`
+ * Copy URL Web App, lưu vào GitHub Secret APPS_SCRIPT_URL.
+ * GitHub Actions sẽ gọi URL này mỗi 2 giờ kèm query ?token=<WEBAPP_SECRET>
  */
 
 // ======================== CẤU HÌNH ========================
@@ -25,7 +25,7 @@ const CONFIG = {
   //   /index/Tiktok/getUserPostVideos
   //   /index/Tiktok/getPostUser
   RAPIDAPI_PATH: '/index/Tiktok/getUserPost',
-  COUNT_PER_FETCH: 35,   // max 35 theo docs API
+  COUNT_PER_FETCH: 35,
 
   // Google Sheet
   SHEET_ID:  '1TOVmgeljzj17yxA0v4BUBXQTjX9Unhi98IB_-dtJKuQ',
@@ -42,22 +42,38 @@ const CONFIG = {
   MAX_DOWNLOADS_PER_RUN: 8,
 };
 
+// Cấu trúc cột CHÍNH THỨC (khớp tab TikTok_Checkpoint)
+// A: channel_name | B: video_id | C: video_title | D: file_name | E: updated_at
+const DEFAULT_HEADERS = [
+  'channel_name',
+  'video_id',
+  'video_title',
+  'file_name',
+  'updated_at',
+];
+
 // ======================== WEB APP ENTRYPOINT ========================
 function doGet(e) {
   const token = e && e.parameter ? e.parameter.token : '';
   if (token !== CONFIG.WEBAPP_SECRET) {
-    return jsonOutput({ ok: false, error: 'unauthorized' }, 401);
+    return jsonOutput({ ok: false, error: 'unauthorized' });
   }
   try {
     const result = runScrape();
-    return jsonOutput({ ok: true, ...result });
+    return jsonOutput(Object.assign({ ok: true }, result));
   } catch (err) {
     logError_(err);
-    return jsonOutput({ ok: false, error: String(err && err.message || err), stack: err && err.stack });
+    return jsonOutput({
+      ok: false,
+      error: String(err && err.message || err),
+      stack: err && err.stack || ''
+    });
   }
 }
 
-function doPost(e) { return doGet(e); }
+function doPost(e) {
+  return doGet(e);
+}
 
 function jsonOutput(obj) {
   return ContentService
@@ -78,7 +94,7 @@ function runScrape() {
     return v.video_id && !existingIds.has(String(v.video_id));
   });
 
-  // Tải mới nhất trước -> lật ngược để video cũ hơn ghi trước, mới hơn ghi sau cùng
+  // Sắp xếp video cũ -> mới để dòng mới nhất được ghi sau cùng
   newVideos.sort(function (a, b) {
     return (Number(a.create_time) || 0) - (Number(b.create_time) || 0);
   });
@@ -97,11 +113,15 @@ function runScrape() {
         status:    'ok',
         file_name: fileName,
         drive_id:  driveFile.getId(),
-        drive_url: driveFile.getUrl(),
+        drive_url: driveFile.getUrl()
       });
     } catch (err) {
       logError_(err, 'video ' + v.video_id);
-      results.push({ video_id: v.video_id, status: 'error', error: String(err && err.message || err) });
+      results.push({
+        video_id: v.video_id,
+        status:   'error',
+        error:    String(err && err.message || err)
+      });
     }
   }
 
@@ -112,7 +132,7 @@ function runScrape() {
     total_new_found: newVideos.length,
     total_processed: results.length,
     elapsed_ms:      Date.now() - t0,
-    results:         results,
+    results:         results
   };
 }
 
@@ -121,25 +141,19 @@ function getSheet_() {
   const ss = SpreadsheetApp.openById(CONFIG.SHEET_ID);
   const sheets = ss.getSheets();
   for (let i = 0; i < sheets.length; i++) {
-    if (sheets[i].getSheetId() === CONFIG.SHEET_GID) return sheets[i];
+    if (sheets[i].getSheetId() === CONFIG.SHEET_GID) {
+      return sheets[i];
+    }
   }
   return sheets[0];
 }
 
-// Cấu trúc cột CHÍNH THỨC (khớp tab TikTok_Checkpoint)
-// A: channel_name | B: video_id | C: video_title | D: file_name | E: updated_at
-const DEFAULT_HEADERS = [
-  'channel_name',
-  'video_id',
-  'video_title',
-  'file_name',
-  'updated_at',
-];
-
 function ensureHeaders_(sheet) {
   const lastCol = Math.max(sheet.getLastColumn(), 1);
   const headerRow = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
-  const hasAnyHeader = headerRow.some(function (h) { return h !== '' && h != null; });
+  const hasAnyHeader = headerRow.some(function (h) {
+    return h !== '' && h != null;
+  });
   if (!hasAnyHeader) {
     sheet.getRange(1, 1, 1, DEFAULT_HEADERS.length)
       .setValues([DEFAULT_HEADERS])
@@ -161,8 +175,14 @@ function getExistingVideoIds_(sheet) {
   if (lastRow < 2) return set;
 
   const headers = getHeaders_(sheet);
-  let idCol = headers.findIndex(function (h) { return h === 'video_id' || h.indexOf('video_id') >= 0; });
-  if (idCol < 0) idCol = 0;
+  let idCol = -1;
+  for (let i = 0; i < headers.length; i++) {
+    if (headers[i] === 'video_id' || headers[i].indexOf('video_id') >= 0) {
+      idCol = i;
+      break;
+    }
+  }
+  if (idCol < 0) idCol = 1; // fallback cột B
 
   const values = sheet.getRange(2, idCol + 1, lastRow - 1, 1).getValues();
   for (let i = 0; i < values.length; i++) {
@@ -174,13 +194,12 @@ function getExistingVideoIds_(sheet) {
 
 function appendRow_(sheet, video, fileName) {
   const headers = getHeaders_(sheet);
-  const now = new Date();
   const data = {
     channel_name: String(CONFIG.TIKTOK_USER).replace(/^@/, ''),
     video_id:     video.video_id,
     video_title:  video.title,
     file_name:    fileName,
-    updated_at:   now,
+    updated_at:   new Date()
   };
 
   const row = headers.map(function (h) {
@@ -193,8 +212,8 @@ function appendRow_(sheet, video, fileName) {
     return '';
   });
 
-  // Nếu sheet chưa có header mình map được -> fallback ghi theo DEFAULT_HEADERS
-  if (row.every(function (x) { return x === '' || x == null; })) {
+  const allEmpty = row.every(function (x) { return x === '' || x == null; });
+  if (allEmpty) {
     sheet.appendRow(DEFAULT_HEADERS.map(function (h) { return data[h]; }));
   } else {
     sheet.appendRow(row);
@@ -202,20 +221,25 @@ function appendRow_(sheet, video, fileName) {
 }
 
 /**
- * Format: YYYY-MM-DD_<video_title>  (không kèm extension .mp4)
- * Dùng cho cột file_name trong Sheet và cũng là tên file trên Drive.
+ * Format: YYYY-MM-DD_<video_title> (không kèm extension .mp4)
+ * Dùng cho cột file_name trong Sheet và tên file trên Drive.
  */
 function buildFileName_(video) {
   const datePrefix = Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd');
   const rawTitle = String(video.title || video.video_id || 'video').trim();
-  // Bỏ các ký tự không hợp lệ cho tên file Drive, giữ nguyên tiếng Việt
-  const clean = rawTitle.replace(/[\/\\?%*:|"<>\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const clean = rawTitle
+    .replace(/[\/\\?%*:|"<>\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   return datePrefix + '_' + clean.slice(0, 150);
 }
 
 // ======================== TIKTOK API ========================
 function fetchUserVideos_() {
-  const unique = CONFIG.TIKTOK_USER.charAt(0) === '@' ? CONFIG.TIKTOK_USER : '@' + CONFIG.TIKTOK_USER;
+  const unique = CONFIG.TIKTOK_USER.charAt(0) === '@'
+    ? CONFIG.TIKTOK_USER
+    : '@' + CONFIG.TIKTOK_USER;
+
   const url = 'https://' + CONFIG.RAPIDAPI_HOST + CONFIG.RAPIDAPI_PATH +
               '?unique_id=' + encodeURIComponent(unique) +
               '&count=' + CONFIG.COUNT_PER_FETCH +
@@ -226,10 +250,10 @@ function fetchUserVideos_() {
     headers: {
       'x-rapidapi-host': CONFIG.RAPIDAPI_HOST,
       'x-rapidapi-key':  CONFIG.RAPIDAPI_KEY,
-      'Content-Type':    'application/json',
+      'Content-Type':    'application/json'
     },
     muteHttpExceptions: true,
-    followRedirects: true,
+    followRedirects: true
   });
 
   const code = res.getResponseCode();
@@ -239,13 +263,12 @@ function fetchUserVideos_() {
   }
 
   let json;
-  try { json = JSON.parse(text); }
-  catch (e) { throw new Error('TikTok API returned non-JSON: ' + text.slice(0, 300)); }
+  try {
+    json = JSON.parse(text);
+  } catch (e) {
+    throw new Error('TikTok API returned non-JSON: ' + text.slice(0, 300));
+  }
 
-  // Các shape response phổ biến
-  //   { code: 0, data: { videos: [...], cursor, hasMore } }
-  //   { data: { aweme_list: [...] } }
-  //   { data: [...] }
   let list = [];
   if (json && json.data) {
     if (Array.isArray(json.data)) list = json.data;
@@ -261,7 +284,8 @@ function fetchUserVideos_() {
 }
 
 function normalizeVideo_(v) {
-  const video_id = v.video_id || v.aweme_id || v.id || (v.statistics && v.statistics.aweme_id);
+  const video_id = v.video_id || v.aweme_id || v.id ||
+                   (v.statistics && v.statistics.aweme_id) || '';
   const title    = v.title || v.desc || v.description || '';
   const cover    = v.cover || v.origin_cover || (v.video && v.video.cover) || '';
   const hd_url   = v.hdplay || v.hd_url || v.hd_play || v.play ||
@@ -275,14 +299,14 @@ function normalizeVideo_(v) {
   const tiktok_url = 'https://www.tiktok.com/' + username + '/video/' + video_id;
 
   return {
-    video_id:   String(video_id || ''),
-    title:      String(title || ''),
-    cover:      cover,
-    hd_url:     hd_url,
-    duration:   duration,
+    video_id:    String(video_id || ''),
+    title:       String(title || ''),
+    cover:       cover,
+    hd_url:      hd_url,
+    duration:    duration,
     create_time: create_t,
-    author:     String(author).replace(/^@/, ''),
-    tiktok_url: tiktok_url,
+    author:      String(author).replace(/^@/, ''),
+    tiktok_url:  tiktok_url
   };
 }
 
@@ -298,8 +322,8 @@ function downloadAndUpload_(video, fileName) {
     followRedirects: true,
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
-      'Referer': 'https://www.tiktok.com/',
-    },
+      'Referer':    'https://www.tiktok.com/'
+    }
   });
 
   if (res.getResponseCode() !== 200) {
@@ -312,7 +336,9 @@ function downloadAndUpload_(video, fileName) {
   const folder = DriveApp.getFolderById(CONFIG.DRIVE_FOLDER_ID);
   const file = folder.createFile(blob);
   if (video.title) {
-    try { file.setDescription(video.title.slice(0, 1000)); } catch (e) {}
+    try {
+      file.setDescription(video.title.slice(0, 1000));
+    } catch (e) {}
   }
   return file;
 }
@@ -325,8 +351,8 @@ function logError_(err, ctx) {
 }
 
 /**
- * Hàm TIỆN ÍCH — chạy thử trực tiếp trong Apps Script editor (không cần token).
- * Mở file Code.gs, chọn function `manualRun` trong dropdown và bấm Run.
+ * TIỆN ÍCH — chạy thử trực tiếp trong Apps Script editor (không cần token).
+ * Chọn function `manualRun` trong dropdown và bấm Run.
  */
 function manualRun() {
   const result = runScrape();
@@ -335,12 +361,14 @@ function manualRun() {
 }
 
 /**
- * Hàm TIỆN ÍCH — in ra 1 video mẫu từ API để kiểm tra cấu trúc JSON trả về.
+ * TIỆN ÍCH — in ra 1 video mẫu từ API để kiểm tra cấu trúc JSON trả về.
  * Dùng khi cần debug endpoint / field name.
  */
 function debugFetchSample() {
   const videos = fetchUserVideos_();
   console.log('Total:', videos.length);
-  if (videos[0]) console.log(JSON.stringify(videos[0], null, 2));
-  return videos[0];
+  if (videos[0]) {
+    console.log(JSON.stringify(videos[0], null, 2));
+  }
+  return videos[0] || null;
 }
